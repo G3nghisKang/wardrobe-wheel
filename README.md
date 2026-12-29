@@ -1,6 +1,6 @@
 # Wardrobe Wheel
 
-A **CLOTHES** tab for the GTA VI weapon wheel. Take off and put on every layer, one slot at a time.
+A **CLOTHES** tab for the weapon wheel. Take off and put on every layer, one slot at a time.
 
 > **18+** This mod can show nudity.
 
@@ -61,4 +61,4 @@ the wheel tab, and extended to more kinds of clothing.
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). If you share the plugin, you must offer its source code too.
 
-Not affiliated with or endorsed by Rockstar Games, Take-Two, bbc-mods or VISE. No game files are included.
+Not affiliated with or endorsed by the makers of the game, bbc-mods or VISE. No game files are included.

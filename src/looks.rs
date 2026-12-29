@@ -57,6 +57,7 @@ fn default_outfit() -> Option<u32> {
 
 /// VISE's script tick: natives may be called here.
 pub(crate) unsafe extern "C" fn tick(_user: *mut c_void, _dt: f64) {
+    crate::icons::tick();
     if !WANTED.swap(false, Relaxed) {
         return;
     }

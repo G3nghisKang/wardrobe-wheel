@@ -217,7 +217,7 @@ static NEED_FULL_REDRAW: AtomicBool = AtomicBool::new(false);
 static INPUT: AtomicU8 = AtomicU8::new(0);
 static WHEEL_HELD: AtomicBool = AtomicBool::new(false);
 static LOGS: AtomicU32 = AtomicU32::new(0);
-/// The icon of a used ITEMS tile (for our clothing slots).
+/// The icon of a used ITEMS tile, for our clothing slots while their own are not loaded.
 static ICON: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy, Default)]
@@ -765,7 +765,7 @@ fn on_tile(tile: usize, slot: usize) {
     }
     if slot < ITEMS.len() {
         let mask = worn_mask();
-        write_clothing_tile(tile, (mask >> slot) & 1 != 0);
+        write_clothing_tile(tile, slot, (mask >> slot) & 1 != 0);
     } else {
         write_empty_tile(tile);
     }
@@ -797,8 +797,8 @@ fn fill_pending() {
 }
 
 /// Write one of our 6 fixed dedicated Clothing slots (0..5; no counter, never grouped, clean checkmark when worn).
-fn write_clothing_tile(tile: usize, is_worn: bool) {
-    let icon = ICON.load(Ordering::Relaxed);
+fn write_clothing_tile(tile: usize, slot: usize, is_worn: bool) {
+    let icon = crate::icons::key(slot).unwrap_or_else(|| ICON.load(Ordering::Relaxed));
     write(tile + 0x10, icon);
     write(tile + 0x18, 1u8);
     write(tile + 0x19, 1u8);
@@ -842,7 +842,7 @@ fn paint_clothes_focus(r: usize, f: usize) {
         let state = layer_state(f);
         let tile = SLOT_TILE[f].load(Ordering::Relaxed);
         if tile_slot(tile) == Some(f as u32) {
-            write_clothing_tile(tile, state.0);
+            write_clothing_tile(tile, f, state.0);
             refresh_object(tile);
         }
         for &o in OUR_ROOT_FIELDS {
@@ -1026,7 +1026,7 @@ fn redraw() {
                 let tile = SLOT_TILE[slot].load(Ordering::Relaxed);
                 if tile_slot(tile) == Some(slot as u32) {
                     if slot < ITEMS.len() {
-                        write_clothing_tile(tile, (mask >> slot) & 1 != 0);
+                        write_clothing_tile(tile, slot, (mask >> slot) & 1 != 0);
                     } else {
                         write_empty_tile(tile);
                     }

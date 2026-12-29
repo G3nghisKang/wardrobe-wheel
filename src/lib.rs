@@ -4,6 +4,7 @@
 
 mod clothing;
 mod game;
+mod icons;
 mod looks;
 mod probes;
 mod text;
@@ -64,6 +65,7 @@ pub unsafe extern "C" fn vise_plugin_init(api: *const HostApi, info: *mut Plugin
     match install(host) {
         Ok(()) => {
             game::start_log();
+            icons::start();
             let _ = HOST.set(host);
             ACTIVE.store(true, Ordering::Release);
             host.log(vise::LOG_INFO, "wardrobe_wheel: ready (WEAPONS | ITEMS | CLOTHES)");

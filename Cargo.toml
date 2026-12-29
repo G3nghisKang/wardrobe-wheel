@@ -1,0 +1,26 @@
+[package]
+name = "wardrobe_wheel"
+version = "1.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "VISE plugin: CLOTHES tab for the loadout wheel, takes single clothing pieces off and puts them back on"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Threading",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

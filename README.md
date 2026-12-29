@@ -1,0 +1,64 @@
+# Wardrobe Wheel
+
+A **CLOTHES** tab for the GTA VI weapon wheel. Take off and put on every layer, one slot at a time.
+
+> **18+** This mod can show nudity.
+
+A [VISE](https://github.com/letilav0/VISE) plugin for the Xbox build 1.0.2.1. It adds the tab and nothing else.
+
+## Install
+
+1. Copy `wardrobe_wheel.asi` and `wardrobe_wheel.ini` into the `plugins` folder next to your launcher.
+2. Start the game. `vise.log` should say `wardrobe_wheel: ready`.
+
+Needs VISE with plugin ABI 1.6 or later (hooks checked against 1.2.1). To uninstall, delete both files.
+
+## Use
+
+Open the weapon wheel and press **RB / Q** until you reach CLOTHES.
+
+| Slot | Covers |
+|---|---|
+| Top | shirts, hoodies, jackets, coats, dresses, jumpsuits, bodysuits |
+| Bra / Pasties | bras, pasties, lingerie, swimsuits |
+| Bottoms | pants, shorts, skirts |
+| Underwear | underwear |
+| Shoes | shoes, boots, socks |
+| Accessories | glasses, jewelry, watches, bandanas, belts, scarves, gloves |
+
+- **A / Enter** or **D-pad down** takes the slot's pieces off, or puts the same pieces back on.
+- Closing the wheel without having toggled anything toggles the selected slot.
+- **B** closes the wheel without changing anything.
+
+Labels are in English or German. Set `language` in `wardrobe_wheel.ini` to `auto`, `en` or `de`.
+
+## Known limits
+
+- It stays off while `bbc_mods.dll` is loaded, because that mod brings its own CLOTHES tab.
+- It hooks the game's text lookup. Text that other mods set with `VISE::_TEXT_SET` may be missing in some places.
+
+## Reporting a problem
+
+Open an issue here and attach `vise.log` and `logs\wardrobe-wheel.log`. Please do not report problems with this port to
+the authors of bbc-mods or VISE.
+
+## Build
+
+    cargo build --release
+    cargo test --release
+
+Rename `target\release\wardrobe_wheel.dll` to `wardrobe_wheel.asi`. One more test places every hook in your own copy of
+the game image without running it:
+
+    set WARDROBE_WHEEL_GAME_EXE=C:\path\to\game_scarlett_master.exe
+    cargo test --release --test real_exe -- --include-ignored
+
+## Credits and license
+
+An unofficial port of the Undress wheel tab from [bbc-mods](https://github.com/fxceless/bbc-mods) by fxceless and
+contributors, taken from v0.7.74 (commit 917765d) and modified in December 2026: moved to VISE's plugin API, reduced to
+the wheel tab, and extended to more kinds of clothing.
+
+GPL-3.0-or-later, see [LICENSE](LICENSE). If you share the plugin, you must offer its source code too.
+
+Not affiliated with or endorsed by Rockstar Games, Take-Two, bbc-mods or VISE. No game files are included.

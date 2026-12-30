@@ -1,4 +1,4 @@
-//! The six tile icons: drawn here from outlines, handed to the game through VISE's picture store.
+//! The tile icons: drawn here from outlines, handed to the game through VISE's picture store.
 
 use std::ffi::{CStr, c_void};
 use std::sync::OnceLock;
@@ -24,7 +24,7 @@ struct Shape {
 }
 
 /// In the order of the wheel's slots.
-const SHAPES: [Shape; 6] = [
+const SHAPES: [Shape; 7] = [
     // Top: a T-shirt
     Shape {
         mirrored: true,
@@ -108,6 +108,26 @@ const SHAPES: [Shape; 6] = [
         ],
         glass: true,
     },
+    // Jackets: a zipped jacket with long sleeves
+    Shape {
+        mirrored: true,
+        outline: &[
+            (50.0, 15.0), (57.0, 14.0), (62.0, 9.0), (67.0, 14.0), (80.0, 20.0), (87.0, 40.0), (94.0, 76.0), (81.0, 80.0),
+            (75.0, 50.0), (76.0, 90.0), (50.0, 90.0),
+        ],
+        lines: &[
+            &[(50.0, 34.0), (50.0, 89.0)],
+            &[(33.5, 14.5), (38.0, 28.0), (50.0, 34.0), (62.0, 28.0), (66.5, 14.5)],
+            &[(75.0, 50.0), (73.0, 32.0)],
+            &[(25.0, 50.0), (27.0, 32.0)],
+            &[(24.5, 82.0), (75.5, 82.0)],
+            &[(68.0, 58.0), (60.0, 70.0)],
+            &[(32.0, 58.0), (40.0, 70.0)],
+            &[(79.5, 73.0), (92.5, 69.0)],
+            &[(20.5, 73.0), (7.5, 69.0)],
+        ],
+        glass: false,
+    },
 ];
 
 fn distance_to_segment(p: Point, a: Point, b: Point) -> f32 {
@@ -186,7 +206,7 @@ fn draw(shape: &Shape) -> Vec<u8> {
 }
 
 static DRAWN: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
-static KEYS: [AtomicU64; 6] = [const { AtomicU64::new(0) }; 6];
+static KEYS: [AtomicU64; SHAPES.len()] = [const { AtomicU64::new(0) }; SHAPES.len()];
 /// Ticks until the next try; `u32::MAX`: done or given up.
 static WAIT: AtomicU32 = AtomicU32::new(0);
 
@@ -241,13 +261,14 @@ fn pictures() -> Option<Pictures> {
 /// Hands the drawn icons to the game; on VISE's script tick, where the picture store may be used.
 pub(crate) fn tick() {
     static TRIES: AtomicU32 = AtomicU32::new(0);
-    const NAMES: [&CStr; 6] = [
+    const NAMES: [&CStr; SHAPES.len()] = [
         c"wardrobe_wheel_top",
         c"wardrobe_wheel_bra",
         c"wardrobe_wheel_bottoms",
         c"wardrobe_wheel_underwear",
         c"wardrobe_wheel_shoes",
         c"wardrobe_wheel_accessories",
+        c"wardrobe_wheel_jackets",
     ];
     match WAIT.load(Relaxed) {
         u32::MAX => return,

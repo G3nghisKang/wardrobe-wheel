@@ -21,12 +21,14 @@ const TXT_PROMPT: u32 = 0xdd55_35f5;
 pub(crate) const TXT_BRA: u32 = 0xBEBE_1001;
 pub(crate) const TXT_UNDERWEAR: u32 = 0xBEBE_1002;
 pub(crate) const TXT_ACCESSORIES: u32 = 0xBEBE_1003;
+pub(crate) const TXT_JACKETS: u32 = 0xBEBE_1004;
 
 struct Strings {
     tab: &'static CStr,
     bra: &'static CStr,
     underwear: &'static CStr,
     accessories: &'static CStr,
+    jackets: &'static CStr,
     take_off: &'static CStr,
     put_on: &'static CStr,
 }
@@ -36,6 +38,7 @@ static ENGLISH: Strings = Strings {
     bra: c"Bra / Pasties",
     underwear: c"Underwear",
     accessories: c"Accessories",
+    jackets: c"Jackets",
     take_off: c"Take Off",
     put_on: c"Put On",
 };
@@ -45,6 +48,7 @@ static GERMAN: Strings = Strings {
     bra: c"BH / Pasties",
     underwear: c"Unterwäsche",
     accessories: c"Accessoires",
+    jackets: c"Jacken",
     take_off: c"Ausziehen",
     put_on: c"Anziehen",
 };
@@ -95,6 +99,7 @@ unsafe extern "system" fn hook_text_lookup(ctx: *mut c_void, hash: u32, flag: u3
         TXT_BRA => s.bra,
         TXT_UNDERWEAR => s.underwear,
         TXT_ACCESSORIES => s.accessories,
+        TXT_JACKETS => s.jackets,
         TXT_PROMPT => match PROMPT.load(Ordering::Relaxed) {
             p if p == Prompt::TakeOff as u8 => s.take_off,
             p if p == Prompt::PutOn as u8 => s.put_on,

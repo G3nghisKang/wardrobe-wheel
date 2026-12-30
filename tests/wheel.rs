@@ -22,15 +22,16 @@ const SHADES: Cloth = (0x107, V, 0xd49a_5421);
 const RING: Cloth = (0x108, V, 0x7939_aa29);
 const BELT: Cloth = (0x10A, V, 0xa6d1_34c6);
 const DRESS: Cloth = (0x10B, V, 0xa292_6f9b);
+const JACKET: Cloth = (0x10C, V, 0xb82d_0dba);
 const HAIR: Cloth = (0x109, V, 0x1234_5678);
 const NIPPLES: Cloth = (0xc4a5_0ff5, V, 0x560b_fb65);
 const GENITALS: Cloth = (0x5ba5_864b, V, 0xc8bc_4e01);
 const PUBIC: Cloth = (0x1058_a252, V, 0xa228_cc57);
 const NUDE: [Cloth; 3] = [NIPPLES, GENITALS, PUBIC];
-const ALL: &[Cloth] = &[TOP, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT, DRESS, HAIR, NIPPLES, GENITALS, PUBIC];
-const DRESSED: &[Cloth] = &[HAIR, TOP, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT];
+const ALL: &[Cloth] = &[TOP, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT, DRESS, HAIR, NIPPLES, GENITALS, PUBIC];
+const DRESSED: &[Cloth] = &[HAIR, TOP, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT];
 /// What each wheel slot holds of `DRESSED`.
-const SLOTS: [&[Cloth]; 6] = [&[TOP], &[BRA], &[PANTS], &[UNDIES], &[SHOES, SOCKS], &[SHADES, RING, BELT]];
+const SLOTS: [&[Cloth]; 7] = [&[TOP], &[BRA], &[PANTS], &[UNDIES], &[SHOES, SOCKS], &[SHADES, RING, BELT], &[JACKET]];
 
 const FOCUS: usize = 0xFC;
 const TAB_INDEX: usize = 0x104;
@@ -389,15 +390,23 @@ fn wheel_toggles_each_kind_of_clothing() {
     assert_eq!(peek::<u64>(tiles[3] + 0x10), 0x1C3);
     assert!(ui_event(QUICK_SELECT, 1));
 
-    // CLOTHES: six usable tiles with a check mark each, two empty ones.
+    // CLOTHES: seven usable tiles with a check mark each, one empty.
     wheel.open_on_clothes();
     for slot in 0..8 {
-        assert_eq!(peek::<u8>(tiles[slot] + 0x1F), (slot >= 6) as u8, "tile {slot} empty");
-        assert_eq!(wheel.checked(slot), slot < 6, "tile {slot} checked");
+        assert_eq!(peek::<u8>(tiles[slot] + 0x1F), (slot >= 7) as u8, "tile {slot} empty");
+        assert_eq!(wheel.checked(slot), slot < 7, "tile {slot} checked");
     }
     // The game's own item use is held back there; focus changes still reach it.
     assert!(!ui_event(QUICK_SELECT, 1));
     assert!(ui_event(QUICK_SELECT, 0x9847_50E7));
+
+    // The jacket alone: the shirt stays on, so no nude piece is needed.
+    assert_eq!(text_of(0xBEBE_1004), "Jacken");
+    wheel.set(FOCUS, 6);
+    press_a();
+    assert_eq!(worn(), without(DRESSED, &[JACKET]));
+    press_a();
+    assert_eq!(worn(), sorted(DRESSED));
 
     // Each slot alone: off, then exactly the same pieces on again. Hair is never touched.
     for (slot, pieces) in SLOTS.iter().enumerate() {
@@ -532,6 +541,14 @@ fn wheel_toggles_each_kind_of_clothing() {
     assert_eq!(worn(), sorted(&[HAIR, NIPPLES, GENITALS, PUBIC]));
     press_a();
     assert!(worn().contains(&DRESS));
+
+    // A jacket on bare skin uncovers the chest.
+    wear(&[HAIR, JACKET]);
+    wheel.set(FOCUS, 6);
+    press_a();
+    assert!(worn().contains(&NIPPLES) && !worn().contains(&JACKET));
+    press_a();
+    assert!(worn().contains(&JACKET));
 
     // Stopped by VISE: every hook only passes through.
     wardrobe_wheel::vise_plugin_shutdown(std::ptr::null());

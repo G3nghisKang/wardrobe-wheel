@@ -1,5 +1,6 @@
 //! The CLOTHES tab of the loadout wheel (WEAPONS | ITEMS | CLOTHES, cycled with RB / Q) with one slot each for Top,
-//! Bra / Pasties, Bottoms, Underwear, Shoes and Accessories. Using a slot takes its pieces off or puts them back on.
+//! Bra / Pasties, Bottoms, Underwear, Shoes, Accessories and Jackets. Using a slot takes its pieces off or puts them
+//! back on.
 //! From bbc-mods `mods/undress-wardrobe/src/undress.rs` (fxceless, GPL-3.0-or-later), without its character swap.
 //!
 //! The wheel:
@@ -109,7 +110,7 @@ const PAD_BTN_B: u32 = 5;
 const PAD_BTN_A: u32 = 6;
 const PAD_BTN_DPAD_DOWN: u32 = 14;
 
-/// Fixed 6 dedicated Clothing wheel slots (0..5; slots 6..7 stay empty on the Clothing wheel page).
+/// The dedicated Clothing wheel slots, from slot 0 on; the rest stay empty on the Clothing wheel page.
 /// Each entry: (wheel item name, text key, slot hashes = joaat of the slot names in the outfit data).
 const ITEMS: &[(&str, u32, &[u32])] = &[
     (
@@ -119,15 +120,11 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
             0xb717_4333, /* tshirts */
             0x3f50_f104, /* tanktops */
             0x1b3e_549c, /* shirts */
-            0x70d4_be6a, /* hoodies */
             0x690f_fee0, /* sweatshirts */
             0x1f46_faee, /* sweaters */
-            0x485e_e834, /* vests */
-            0xb82d_0dba, /* jackets */
-            0xe06d_30ce, /* coats */
             0xac64_1c9a,
             0x96b7_9275,
-            0xac82_ad6b,
+            0xac82_ad6b, /* fullbody */
             0xe067_789f, /* dress */
             0xa292_6f9b, /* dresses */
             0x8024_7d56, /* jumpsuits */
@@ -158,6 +155,11 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
             0xa6d1_34c6, /* Belts */
             0xeabe_0032, /* Gloves */
         ],
+    ),
+    (
+        "Jackets",
+        text::TXT_JACKETS,
+        &[0xb82d_0dba /* jackets */, 0xe06d_30ce /* coats */, 0x485e_e834 /* vests */, 0x70d4_be6a /* hoodies */],
     ),
 ];
 
@@ -298,11 +300,11 @@ fn wlog(line: String) {
 struct State {
     queue: VecDeque<Vec<Step>>,
     /// Per wheel item: the pieces taken off (to put back exactly, and to keep off meanwhile).
-    taken: [Vec<Piece>; 6],
+    taken: [Vec<Piece>; ITEMS.len()],
     /// The character (model key) `taken` and `added` belong to; 0 before the first.
     character: u64,
     /// The other characters' `taken` and `added`, until the player is back on them.
-    parked: Vec<(u64, [Vec<Piece>; 6], Vec<Piece>)>,
+    parked: Vec<(u64, [Vec<Piece>; ITEMS.len()], Vec<Piece>)>,
     /// Whether the player was in the safehouse wardrobe or a clothing shop on the previous tick.
     was_in_shop: bool,
     /// Lucia's nude pieces put on because her look had none, kept on while undressed.
@@ -313,7 +315,7 @@ struct State {
 
 static STATE: Mutex<State> = Mutex::new(State {
     queue: VecDeque::new(),
-    taken: [const { Vec::new() }; 6],
+    taken: [const { Vec::new() }; ITEMS.len()],
     character: 0,
     parked: Vec::new(),
     was_in_shop: false,
@@ -361,9 +363,9 @@ fn on_lucias_model(ped: usize) -> bool {
 }
 
 /// The nude pieces that taking off wheel item `i` uncovers: Top (0) / Bra+Pasties (1) the chest,
-/// Bottoms (2) / Underwear (3) below.
+/// Bottoms (2) / Underwear (3) below, Jackets (6) the chest if nothing in `list` is worn under them.
 /// A one-piece uncovers both.
-fn nude_for(i: usize, pieces: &[Piece]) -> Vec<(u32, u32)> {
+fn nude_for(i: usize, pieces: &[Piece], list: &[Piece]) -> Vec<(u32, u32)> {
     const ONE_PIECES: &[u32] = &[
         0xe067_789f, /* dress */
         0xa292_6f9b, /* dresses */
@@ -372,8 +374,9 @@ fn nude_for(i: usize, pieces: &[Piece]) -> Vec<(u32, u32)> {
         0xbcfe_ad6c, /* rompers */
         0xf2a8_5059, /* bodysuits */
         0x1fa3_2872, /* swimsuit */
+        0xac82_ad6b, /* fullbody */
     ];
-    let chest = matches!(i, 0 | 1);
+    let chest = matches!(i, 0 | 1) || i == 6 && !list.iter().any(|p| matches!(item_of(p.slot), Some(0 | 1)));
     let below = matches!(i, 2 | 3) || pieces.iter().any(|p| ONE_PIECES.contains(&p.slot));
     [(chest, NUDE_TOP), (below, NUDE_BOTTOM)].iter().filter(|(on, _)| *on).flat_map(|(_, nude)| *nude).copied().collect()
 }
@@ -593,7 +596,7 @@ fn leave_wardrobe_wheel(new_tab: u8, grace_swallow: bool) {
     }
 }
 
-/// Bitmask of which of our 6 clothing categories (bits 0..5) the player is currently wearing.
+/// Bitmask of which of our clothing categories (bit = slot) the player is currently wearing.
 fn worn_mask() -> u8 {
     let Some(ped) = player_ped() else { return 0 };
     let mut mask = 0u8;
@@ -762,7 +765,7 @@ fn update_game_tab(r: usize) -> bool {
 
 /// A tile refresh.
 /// - On WEAPONS or ITEMS: stock tiles stay 100% untouched; on ITEMS we record live addresses & snapshots.
-/// - On CLOTHES: slots 0..5 show our 6 fixed Clothing categories (with worn checkmarks) and slots 6..7 stay empty.
+/// - On CLOTHES: the first slots show our fixed Clothing categories (with worn checkmarks), the rest stay empty.
 fn on_tile(tile: usize, slot: usize) {
     let r = ROOT.load(Ordering::Relaxed);
     if r == 0 || !is_root(r) {
@@ -823,7 +826,7 @@ fn fill_pending() {
     }
 }
 
-/// Write one of our 6 fixed dedicated Clothing slots (0..5; no counter, never grouped, clean checkmark when worn).
+/// Write one of our fixed dedicated Clothing slots (no counter, never grouped, clean checkmark when worn).
 fn write_clothing_tile(tile: usize, slot: usize, is_worn: bool) {
     let icon = crate::icons::key(slot).unwrap_or_else(|| ICON.load(Ordering::Relaxed));
     write(tile + 0x10, icon);
@@ -840,7 +843,7 @@ fn write_clothing_tile(tile: usize, slot: usize, is_worn: bool) {
     write(tile + 0x88, is_worn as u8);
 }
 
-/// Force unused slots 6..7 empty on the dedicated CLOTHES tab.
+/// Force an unused slot empty on the dedicated CLOTHES tab.
 fn write_empty_tile(tile: usize) {
     write(tile + 0x10, 0u64);
     write(tile + 0x18, 1u8);
@@ -987,7 +990,7 @@ fn write_root_field(r: usize, off: usize, i: usize, (worn_here, taken_here): (bo
     }
 }
 
-/// Root fields when focusing empty slots 6..7 on the CLOTHES tab.
+/// Root fields when focusing an empty slot on the CLOTHES tab.
 fn write_empty_root_field(r: usize, off: usize) {
     match off {
         R_CATEGORY => write(r + off, TXT_CLOTHING),
@@ -1063,7 +1066,7 @@ fn redraw() {
             let f = read::<u32>(r + R_FOCUS).unwrap_or(FOCUS_NONE) as usize;
             IN_OURS.with(|flag| flag.set(false));
             paint_clothes_focus(r, f);
-            wlog(format!("entered CLOTHES tab via RB (focus={f}, mask={mask:06b})"));
+            wlog(format!("entered CLOTHES tab via RB (focus={f}, mask={mask:07b})"));
         } else {
             text::set_prompt(text::Prompt::Stock);
             FOCUSED_SLOT.store(255, Ordering::Relaxed);
@@ -1276,7 +1279,7 @@ fn use_item(player: usize, i: usize) {
             pieces.iter().map(|p| format!("{:08x}/{:08x} slot {:08x}", p.item, p.variant, p.slot)).collect::<Vec<_>>().join(", ")
         ));
         let mut batch: Vec<Step> = pieces.iter().copied().map(|piece| Step { piece, add: false }).collect();
-        let nude = nude_for(i, &pieces);
+        let nude = nude_for(i, &pieces, &list);
         // A piece the game has since dressed in the same place replaces the remembered one.
         st.taken[i].retain(|t| !pieces.iter().any(|p| p.slot == t.slot));
         st.taken[i].extend(pieces);

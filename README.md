@@ -19,12 +19,13 @@ Open the weapon wheel and press **RB / Q** until you reach CLOTHES.
 
 | Slot | Covers |
 |---|---|
-| Top | shirts, hoodies, jackets, coats, dresses, jumpsuits, bodysuits |
+| Top | shirts, sweaters, dresses, jumpsuits, bodysuits |
 | Bra / Pasties | bras, pasties, lingerie, swimsuits |
 | Bottoms | pants, shorts, skirts |
 | Underwear | underwear |
 | Shoes | shoes, boots, socks |
 | Accessories | glasses, jewelry, watches, bandanas, belts, scarves, gloves |
+| Jackets | jackets, coats, hoodies, vests |
 
 - **A / Enter** or **D-pad down** takes the slot's pieces off, or puts the same pieces back on.
 - Closing the wheel without having toggled anything toggles the selected slot.

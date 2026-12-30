@@ -299,8 +299,10 @@ struct State {
     queue: VecDeque<Vec<Step>>,
     /// Per wheel item: the pieces taken off (to put back exactly, and to keep off meanwhile).
     taken: [Vec<Piece>; 6],
-    /// The player's model when the pieces were taken off (a model swap resets everything).
-    model: u32,
+    /// The character (model key) `taken` and `added` belong to; 0 before the first.
+    character: u64,
+    /// The other characters' `taken` and `added`, until the player is back on them.
+    parked: Vec<(u64, [Vec<Piece>; 6], Vec<Piece>)>,
     /// Whether the player was in the safehouse wardrobe or a clothing shop on the previous tick.
     was_in_shop: bool,
     /// Lucia's nude pieces put on because her look had none, kept on while undressed.
@@ -312,11 +314,36 @@ struct State {
 static STATE: Mutex<State> = Mutex::new(State {
     queue: VecDeque::new(),
     taken: [const { Vec::new() }; 6],
-    model: 0,
+    character: 0,
+    parked: Vec::new(),
     was_in_shop: false,
     added: Vec::new(),
     readds: 0,
 });
+
+impl State {
+    /// Puts away what the character played so far has taken off and brings back what `character` had.
+    fn switch_to(&mut self, character: u64) {
+        // Pieces still waiting to go back on are still off.
+        for step in self.queue.drain(..).flatten().filter(|s| s.add) {
+            if let Some(i) = item_of(step.piece.slot) {
+                self.taken[i].push(step.piece);
+            }
+        }
+        let (taken, added) = (std::mem::take(&mut self.taken), std::mem::take(&mut self.added));
+        self.parked.push((self.character, taken, added));
+        if let Some(at) = self.parked.iter().position(|p| p.0 == character) {
+            (_, self.taken, self.added) = self.parked.swap_remove(at);
+        }
+        self.character = character;
+        self.readds = 0;
+        log(format!(
+            "{} UNDRESS now playing {character:016x}: {} piece(s) taken off before",
+            ms(),
+            self.taken.iter().map(Vec::len).sum::<usize>()
+        ));
+    }
+}
 
 /// Lucia's model name hash (archetype +0x60); the nude pieces below fit only this model.
 const LUCIA_MODEL: u64 = 0x6b13_b6b4_3f95_9856;
@@ -325,8 +352,12 @@ const BASE_VARIANT: u32 = 0x44e2_1c90; // joaat("base")
 const NUDE_TOP: &[(u32, u32)] = &[(0xc4a5_0ff5, 0x560b_fb65)];
 const NUDE_BOTTOM: &[(u32, u32)] = &[(0x5ba5_864b, 0xc8bc_4e01), (0x1058_a252, 0xa228_cc57)];
 
+fn model_key(ped: usize) -> Option<u64> {
+    read::<usize>(ped + 0x20).and_then(|a| read::<u64>(a + 0x60)).filter(|&key| key != 0)
+}
+
 fn on_lucias_model(ped: usize) -> bool {
-    read::<usize>(ped + 0x20).and_then(|a| read::<u64>(a + 0x60)) == Some(LUCIA_MODEL)
+    model_key(ped) == Some(LUCIA_MODEL)
 }
 
 /// The nude pieces that taking off wheel item `i` uncovers: Top (0) / Bra+Pasties (1) the chest,
@@ -363,10 +394,6 @@ fn write<T: Copy>(at: usize, v: T) {
 
 fn player_ped() -> Option<usize> {
     read::<usize>(base() + RVA_PLAYER_PED).filter(|&p| p != 0)
-}
-
-fn player_model(ped: usize) -> u32 {
-    read::<usize>(ped + 0x20).and_then(|mi| read::<u32>(mi + 0x21C)).unwrap_or(0)
 }
 
 fn item_of(slot: u32) -> Option<usize> {
@@ -1118,6 +1145,13 @@ pub(crate) fn tick() {
 
 fn work(now: u64) {
     let Some(player) = player_ped() else { return };
+    let Some(character) = model_key(player) else { return };
+    {
+        let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
+        if st.character != character {
+            st.switch_to(character);
+        }
+    }
 
     // Safety fallback: if the wheel UI actually closed >250 ms ago and R_FOCUS=FOCUS_NONE was missed,
     // exit CLOTHES tab. Checks live wheel open state so `Hold & Release` mode never times out while open.
@@ -1154,15 +1188,6 @@ fn work(now: u64) {
 
     let in_shop = shop_open(now);
     let mut st = STATE.lock().unwrap_or_else(|e| e.into_inner());
-    // A different character: what was taken off belongs to the old one.
-    let model = player_model(player);
-    if st.model != model {
-        st.taken = Default::default();
-        st.queue.clear();
-        st.added.clear();
-        st.readds = 0;
-        st.model = model;
-    }
     // One atomic batch per 200 ms so rapid clicks coalesce cleanly and every change uses the composer (`kind == 3`).
     if now.saturating_sub(LAST_STEP.load(Ordering::Relaxed)) >= 200
         && let Some(batch) = st.queue.pop_front()
@@ -1252,6 +1277,8 @@ fn use_item(player: usize, i: usize) {
         ));
         let mut batch: Vec<Step> = pieces.iter().copied().map(|piece| Step { piece, add: false }).collect();
         let nude = nude_for(i, &pieces);
+        // A piece the game has since dressed in the same place replaces the remembered one.
+        st.taken[i].retain(|t| !pieces.iter().any(|p| p.slot == t.slot));
         st.taken[i].extend(pieces);
         if on_lucias_model(player) {
             if nude.iter().any(|&(item, _)| !list.iter().any(|p| p.item == item)) {
@@ -1285,7 +1312,13 @@ fn use_item(player: usize, i: usize) {
         }
     } else if !st.taken[i].is_empty() {
         let back = std::mem::take(&mut st.taken[i]);
-        log(format!("{} UNDRESS {}: putting {} piece(s) back on", ms(), ITEMS[i].0, back.len()));
+        log(format!(
+            "{} UNDRESS {}: putting {} piece(s) back on, {} without a loaded definition",
+            ms(),
+            ITEMS[i].0,
+            back.len(),
+            back.iter().filter(|p| !clothing::item_def_exists(p.item)).count()
+        ));
         if on_lucias_model(player) && back.iter().any(|p| !clothing::item_def_exists(p.item)) {
             crate::looks::load_lucias_files(true);
         }

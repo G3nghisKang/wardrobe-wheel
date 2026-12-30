@@ -474,11 +474,54 @@ fn wheel_toggles_each_kind_of_clothing() {
     assert_eq!(worn(), dressed);
 
     // Another character: what was taken off belongs to the one before and is not taken off here.
+    let lucia: u64 = peek(model + 0x60);
+    let play = |character: u64, list: &[Cloth]| {
+        poke(model + 0x60, character);
+        wear(list);
+        run(1600);
+    };
     press_a();
     wheel.close();
-    poke(model + 0x21C, 0x22u32);
-    wear(&dressed);
+    let lucia_left = worn();
+    assert_eq!(lucia_left, without(&dressed, SLOTS[5]));
+    play(0x22, DRESSED);
+    assert_eq!(worn(), sorted(DRESSED));
+    wheel.open_on_clothes();
+    wheel.set(FOCUS, 2);
+    press_a();
+    wheel.close();
+    let other_left = worn();
+    assert_eq!(other_left, without(DRESSED, &[PANTS]));
+
+    // Back on the first: her own pieces are still off and go on again, and nothing of the other's.
+    play(lucia, &lucia_left);
+    assert_eq!(worn(), lucia_left);
+    wheel.open_on_clothes();
+    wheel.set(FOCUS, 5);
+    press_a();
+    assert_eq!(worn(), dressed);
+
+    // Switched while pieces wait to go back on: they are not lost either.
+    press_a();
+    BUSY.store(true, SeqCst);
+    press_a();
+    wheel.close();
+    poke(model + 0x60, 0x22u64);
+    wear(&other_left);
+    run(100);
+    BUSY.store(false, SeqCst);
     run(1600);
+    assert_eq!(worn(), other_left);
+    wheel.open_on_clothes();
+    wheel.set(FOCUS, 2);
+    press_a();
+    wheel.close();
+    assert_eq!(worn(), sorted(DRESSED));
+    play(lucia, &lucia_left);
+    wheel.open_on_clothes();
+    wheel.set(FOCUS, 5);
+    press_a();
+    wheel.close();
     assert_eq!(worn(), dressed);
 
     // A dress is on the Top slot and uncovers chest and below.

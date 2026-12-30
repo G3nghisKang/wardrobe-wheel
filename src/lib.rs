@@ -4,6 +4,7 @@
 
 mod clothing;
 mod game;
+mod gameui;
 mod icons;
 mod looks;
 mod probes;
@@ -83,4 +84,5 @@ pub unsafe extern "C" fn vise_plugin_init(api: *const HostApi, info: *mut Plugin
 #[unsafe(no_mangle)]
 pub extern "C" fn vise_plugin_shutdown(_api: *const HostApi) {
     ACTIVE.store(false, Ordering::Release);
+    text::clear_overrides();
 }

@@ -346,6 +346,9 @@ fn press_a() {
     run(500);
 }
 fn text_of(hash: u32) -> String {
+    if let Some(words) = support::override_of(hash) {
+        return words;
+    }
     let f: extern "win64" fn(usize, u32, u32) -> *const c_char = unsafe { std::mem::transmute(base() + 0x0375_D280) };
     unsafe { CStr::from_ptr(f(0, hash, 0)) }.to_str().unwrap().to_owned()
 }
@@ -360,6 +363,18 @@ fn without(list: &[Cloth], gone: &[Cloth]) -> Vec<Cloth> {
     sorted(&list.iter().copied().filter(|c| !gone.contains(c)).collect::<Vec<_>>())
 }
 
+/// The whole run again, with the text hook refused.
+#[test]
+fn works_when_the_text_lookup_is_already_changed() {
+    let run = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "wheel_toggles_each_kind_of_clothing"])
+        .env(support::TEXT_REFUSED, "1")
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr));
+    assert!(String::from_utf8_lossy(&run.stdout).contains("1 passed"));
+}
+
 #[test]
 fn wheel_toggles_each_kind_of_clothing() {
     let plugins = std::env::current_exe().unwrap().parent().unwrap().join("plugins");
@@ -368,13 +383,18 @@ fn wheel_toggles_each_kind_of_clothing() {
 
     let (root, tiles, model) = build_game();
     wear(DRESSED);
+    let text_refused = std::env::var_os(support::TEXT_REFUSED).is_some();
+    if text_refused {
+        support::load_stand_in_core();
+    }
     assert_eq!(support::load_plugin(base()), 0);
     let _game_thread = enter_game_thread();
+    support::tick();
     let wheel = Wheel { root, tiles };
 
     // Texts: our tab, and the game's own word for ITEMS one pill to the left.
     assert_eq!(text_of(0xbdc3_1176), "KLEIDUNG");
-    assert_eq!(text_of(0x155a_962c), "stock items");
+    assert_eq!(text_of(0x155a_962c), if text_refused { "GEGENSTÄNDE" } else { "stock items" });
     assert_eq!(text_of(0xBEBE_1002), "Unterwäsche");
     assert_eq!(text_of(PROMPT), "stock");
 

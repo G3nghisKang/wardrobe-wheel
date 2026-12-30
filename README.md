@@ -37,6 +37,8 @@ Labels are in English or German. Set `language` in `wardrobe_wheel.ini` to `auto
 
 - It stays off while `bbc_mods.dll` is loaded, because that mod brings its own CLOTHES tab.
 - It hooks the game's text lookup. Text that other mods set with `VISE::_TEXT_SET` may be missing in some places.
+- If another launcher or mod has already changed that lookup, the labels go through VISE's text overrides instead. The
+  game's ITEMS tab is then labelled in English or German only.
 
 ## Reporting a problem
 

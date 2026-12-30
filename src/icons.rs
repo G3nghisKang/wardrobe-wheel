@@ -1,13 +1,10 @@
 //! The tile icons: drawn here from outlines, handed to the game through VISE's picture store.
 
-use std::ffi::{CStr, c_void};
+use std::ffi::CStr;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::Relaxed};
 
-use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleA, GetProcAddress};
-
 use crate::game::{log, ms};
-use crate::vise::{OK, Status};
 
 const SIZE: usize = 256;
 
@@ -222,42 +219,6 @@ pub(crate) fn key(slot: usize) -> Option<u64> {
     KEYS.get(slot).map(|k| k.load(Relaxed)).filter(|&k| k != 0)
 }
 
-/// The start of `vise_gameui_api_v1` and the one entry used here.
-struct Pictures {
-    ctx: *mut c_void,
-    picture_rgba: unsafe extern "C" fn(*mut c_void, *const i8, u32, u32, *const u8, usize, *mut u64) -> Status,
-}
-
-/// Offset of `picture_rgba` in the table, whose layout only grows at its end.
-const PICTURE_RGBA: usize = 592;
-const API_VERSION: u32 = 1;
-
-fn pictures() -> Option<Pictures> {
-    #[repr(C, align(8))]
-    struct Table([u8; PICTURE_RGBA + 8]);
-    let mut table = Table([0; PICTURE_RGBA + 8]);
-    let at = table.0.as_mut_ptr();
-    // SAFETY: VISE's export copies at most the given size and stores the copied size first; the fields read are inside.
-    unsafe {
-        let core = GetModuleHandleA(c"vise_core.dll".as_ptr().cast());
-        if core.is_null() {
-            return None;
-        }
-        let get = GetProcAddress(core, c"vise_core_get_gameui_api".as_ptr().cast())?;
-        let get: unsafe extern "C" fn(*mut u8, u32) -> i32 = std::mem::transmute(get);
-        if get(at, size_of::<Table>() as u32) == 0
-            || at.cast::<u32>().read() < size_of::<Table>() as u32
-            || at.add(4).cast::<u32>().read() != API_VERSION
-        {
-            return None;
-        }
-        Some(Pictures {
-            ctx: at.add(16).cast::<*mut c_void>().read(),
-            picture_rgba: std::mem::transmute(at.add(PICTURE_RGBA).cast::<Option<unsafe extern "C" fn()>>().read()?),
-        })
-    }
-}
-
 /// Hands the drawn icons to the game; on VISE's script tick, where the picture store may be used.
 pub(crate) fn tick() {
     static TRIES: AtomicU32 = AtomicU32::new(0);
@@ -277,28 +238,20 @@ pub(crate) fn tick() {
     }
     let Some(drawn) = DRAWN.get() else { return };
     let mut status = None;
-    if let Some(api) = pictures() {
-        for ((name, pixels), slot) in NAMES.iter().zip(drawn).zip(&KEYS) {
-            if slot.load(Relaxed) != 0 {
-                continue;
-            }
-            let mut key = 0;
-            // SAFETY: VISE's own function and context; the pixels are SIZE x SIZE RGBA8.
-            let s = unsafe {
-                let size = SIZE as u32;
-                (api.picture_rgba)(api.ctx, name.as_ptr().cast(), size, size, pixels.as_ptr(), pixels.len(), &mut key)
-            };
-            if s == OK {
-                slot.store(key, Relaxed);
-            } else {
-                status = Some(s);
-                break;
+    for ((name, pixels), slot) in NAMES.iter().zip(drawn).zip(&KEYS) {
+        if slot.load(Relaxed) == 0 {
+            match crate::gameui::picture(name, SIZE as u32, pixels) {
+                Ok(key) => slot.store(key, Relaxed),
+                Err(e) => {
+                    status = Some(e);
+                    break;
+                }
             }
         }
-        if status.is_none() {
-            log(format!("{} icons ready", ms()));
-            return WAIT.store(u32::MAX, Relaxed);
-        }
+    }
+    if status.is_none() {
+        log(format!("{} icons ready", ms()));
+        return WAIT.store(u32::MAX, Relaxed);
     }
     // The picture store may not be up yet.
     if TRIES.fetch_add(1, Relaxed) >= 30 {

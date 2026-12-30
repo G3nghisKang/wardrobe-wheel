@@ -1,11 +1,14 @@
 //! The tab's texts, served through the game's own text lookup. Top, Bottoms, Shoes and the category title use stock
-//! keys, so the game translates them itself.
+//! keys, so the game translates them itself. Where something else has already changed that lookup (another launcher or
+//! mod), VISE's text overrides serve our words instead.
 
 use std::ffi::{CStr, c_char, c_void};
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 
 use windows_sys::Win32::Globalization::GetUserDefaultUILanguage;
+
+use crate::gameui;
 
 const RVA_TEXT_LOOKUP: usize = 0x0375_D280;
 const TEXT_LOOKUP_ENTRY: &[u8] = &[0x56, 0x57, 0x53, 0x48, 0x83, 0xEC, 0x40, 0x45, 0x31, 0xC9, 0x31, 0xF6];
@@ -25,6 +28,8 @@ pub(crate) const TXT_JACKETS: u32 = 0xBEBE_1004;
 
 struct Strings {
     tab: &'static CStr,
+    /// The game's word for its own tab, for the overrides only: they cannot ask the game for it.
+    items: &'static CStr,
     bra: &'static CStr,
     underwear: &'static CStr,
     accessories: &'static CStr,
@@ -35,6 +40,7 @@ struct Strings {
 
 static ENGLISH: Strings = Strings {
     tab: c"CLOTHES",
+    items: c"ITEMS",
     bra: c"Bra / Pasties",
     underwear: c"Underwear",
     accessories: c"Accessories",
@@ -45,6 +51,7 @@ static ENGLISH: Strings = Strings {
 
 static GERMAN: Strings = Strings {
     tab: c"KLEIDUNG",
+    items: c"GEGENSTÄNDE",
     bra: c"BH / Pasties",
     underwear: c"Unterwäsche",
     accessories: c"Accessoires",
@@ -56,6 +63,10 @@ static GERMAN: Strings = Strings {
 static STRINGS: OnceLock<&'static Strings> = OnceLock::new();
 static ORIG: AtomicUsize = AtomicUsize::new(0);
 static PROMPT: AtomicU8 = AtomicU8::new(Prompt::Stock as u8);
+/// The text hook was refused: the words go through VISE's overrides.
+static OVERRIDES: AtomicBool = AtomicBool::new(false);
+/// Every override has been set once, which only VISE's tick may do.
+static OVERRIDES_SET: AtomicBool = AtomicBool::new(false);
 
 /// What the wheel's use prompt says.
 #[derive(Clone, Copy)]
@@ -67,7 +78,66 @@ pub(crate) enum Prompt {
 }
 
 pub(crate) fn set_prompt(prompt: Prompt) {
-    PROMPT.store(prompt as u8, Ordering::Relaxed);
+    if PROMPT.swap(prompt as u8, Ordering::Relaxed) != prompt as u8 && OVERRIDES_SET.load(Ordering::Acquire) {
+        override_prompt();
+    }
+}
+
+fn override_prompt() {
+    let Some(s) = STRINGS.get() else { return };
+    match PROMPT.load(Ordering::Relaxed) {
+        p if p == Prompt::TakeOff as u8 => _ = gameui::text_override(TXT_PROMPT, s.take_off),
+        p if p == Prompt::PutOn as u8 => _ = gameui::text_override(TXT_PROMPT, s.put_on),
+        _ => gameui::text_clear(TXT_PROMPT),
+    }
+}
+
+/// VISE's tick: sets the overrides once VISE takes them.
+pub(crate) fn tick() {
+    static TRIES: AtomicUsize = AtomicUsize::new(0);
+    const MAX_TRIES: usize = 3600;
+    if !OVERRIDES.load(Ordering::Relaxed)
+        || OVERRIDES_SET.load(Ordering::Relaxed)
+        || TRIES.load(Ordering::Relaxed) >= MAX_TRIES
+    {
+        return;
+    }
+    let Some(s) = STRINGS.get() else { return };
+    for (hash, words) in [
+        (TAB_ITEMS_LO, s.tab),
+        (TAB_ITEMS_UP, s.tab),
+        (TAB_VEHICLE_LO, s.items),
+        (TAB_VEHICLE_UP, s.items),
+        (TXT_BRA, s.bra),
+        (TXT_UNDERWEAR, s.underwear),
+        (TXT_ACCESSORIES, s.accessories),
+        (TXT_JACKETS, s.jackets),
+        (TXT_PROMPT, s.take_off),
+    ] {
+        let status = gameui::text_override(hash, words);
+        if status != Some(crate::vise::OK) {
+            if TRIES.fetch_add(1, Ordering::Relaxed) + 1 == MAX_TRIES {
+                crate::game::log(format!("{} VISE does not take our labels (status {status:?})", crate::game::ms()));
+            }
+            return;
+        }
+    }
+    OVERRIDES_SET.store(true, Ordering::Release);
+    override_prompt();
+    crate::game::log(format!("{} labels set through VISE's text overrides", crate::game::ms()));
+}
+
+/// Gives the game its own words back when the plugin stops.
+pub(crate) fn clear_overrides() {
+    if OVERRIDES.swap(false, Ordering::Relaxed) {
+        OVERRIDES_SET.store(false, Ordering::Relaxed);
+        for hash in [
+            TAB_ITEMS_LO, TAB_ITEMS_UP, TAB_VEHICLE_LO, TAB_VEHICLE_UP, TXT_BRA, TXT_UNDERWEAR, TXT_ACCESSORIES,
+            TXT_JACKETS, TXT_PROMPT,
+        ] {
+            gameui::text_clear(hash);
+        }
+    }
 }
 
 /// `language = de | en | auto` from the ini text; auto (or anything else) follows Windows.
@@ -117,7 +187,16 @@ pub(crate) fn install(host: crate::vise::Host) -> Result<(), String> {
     // SAFETY: no arguments, no preconditions. The low 10 bits are the primary language; 7 is German.
     let windows_is_german = unsafe { GetUserDefaultUILanguage() } & 0x3FF == 7;
     let _ = STRINGS.set(if wants_german(&ini, windows_is_german) { &GERMAN } else { &ENGLISH });
-    host.hook(RVA_TEXT_LOOKUP, TEXT_LOOKUP_ENTRY, hook_text_lookup as *const () as usize, &ORIG)
+    let hooked = host.hook(RVA_TEXT_LOOKUP, TEXT_LOOKUP_ENTRY, hook_text_lookup as *const () as usize, &ORIG);
+    if hooked.is_err() && gameui::has_text_override() {
+        OVERRIDES.store(true, Ordering::Relaxed);
+        host.log(
+            crate::vise::LOG_INFO,
+            "wardrobe_wheel: something else already changed the text lookup, so the labels go through VISE's text overrides",
+        );
+        return Ok(());
+    }
+    hooked
 }
 
 #[cfg(test)]

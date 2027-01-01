@@ -61,6 +61,9 @@ pub(crate) unsafe extern "C" fn tick(_user: *mut c_void, _dt: f64) {
         crate::text::tick();
     }
     crate::icons::tick();
+    if crate::host().is_some_and(crate::record::tick) {
+        crate::wheel::redraw_soon();
+    }
     if !WANTED.swap(false, Relaxed) {
         return;
     }

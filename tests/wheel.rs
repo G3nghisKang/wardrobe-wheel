@@ -86,7 +86,11 @@ extern "win64" fn text(_ctx: usize, hash: u32, _flag: u32) -> *const c_char {
 /// Lucia's nude pieces are only defined once her own look was asked for.
 extern "win64" fn item_def(_store: u8, item: u32) -> usize {
     let asked = support::NATIVES.lock().unwrap().iter().any(|(hash, _)| *hash == 0x5649_5345_4D4F_5231);
-    ALL.iter().any(|c| c.0 == item && (asked || !NUDE.contains(c))) as usize
+    ALL.iter().find(|c| c.0 == item && (asked || !NUDE.contains(c))).map_or(0, |c| {
+        let def = mem(0x20);
+        poke(def + 0x18, c.2);
+        def
+    })
 }
 extern "win64" fn default_look(look: *mut [u32; 4], number: u32, index: u32) {
     assert_eq!((number, index), (7, 0));
@@ -143,6 +147,13 @@ fn worn() -> Vec<Cloth> {
 fn function(rva: usize, entry: &[u8], undo: &[u8], f: usize) {
     let code = [entry, undo, &[0xFF, 0x25, 0, 0, 0, 0], &f.to_le_bytes()].concat();
     unsafe { std::ptr::copy_nonoverlapping(code.as_ptr(), (base() + rva) as *mut u8, code.len()) };
+}
+
+/// The routine that adds default clothes: reports its arguments, and an incomplete outfit.
+static FILLED_IN: Mutex<Vec<[usize; 6]>> = Mutex::new(Vec::new());
+extern "win64" fn fill_in(outfit: u32, ped: usize, item: usize, bottoms: usize, top: usize, switches: u32) -> u8 {
+    FILLED_IN.lock().unwrap().push([outfit as usize, ped, item, bottoms, top, switches as usize]);
+    0
 }
 
 fn build_game() -> (usize, [usize; 8], usize) {
@@ -202,6 +213,13 @@ fn build_game() -> (usize, [usize; 8], usize) {
     ] {
         function(rva, &[], &[], f);
     }
+
+    function(
+        0x0277_2770,
+        &[0x55, 0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54, 0x56, 0x57, 0x53, 0x48, 0x81, 0xEC, 0xA8, 0, 0, 0],
+        &[0x48, 0x81, 0xC4, 0xA8, 0, 0, 0, 0x5B, 0x5F, 0x5E, 0x41, 0x5C, 0x41, 0x5D, 0x41, 0x5E, 0x41, 0x5F, 0x5D],
+        f!(fill_in),
+    );
 
     // The model map: one bucket that holds Lucia as model 7.
     let (keys, numbers) = (mem(8), mem(8));
@@ -420,10 +438,10 @@ fn wheel_toggles_each_kind_of_clothing() {
     assert_eq!(peek::<u64>(tiles[3] + 0x10), 0x1C3);
     assert!(ui_event(QUICK_SELECT, 1));
 
-    // CLOTHES: seven usable tiles with a check mark each, one empty.
+    // CLOTHES: seven pieces with a check mark each, and the tile that updates the record.
     wheel.open_on_clothes();
     for slot in 0..8 {
-        assert_eq!(peek::<u8>(tiles[slot] + 0x1F), (slot >= 7) as u8, "tile {slot} empty");
+        assert_eq!(peek::<u8>(tiles[slot] + 0x1F), 0, "tile {slot} empty");
         assert_eq!(wheel.checked(slot), slot < 7, "tile {slot} checked");
     }
     // The game's own item use is held back there; focus changes still reach it.
@@ -456,6 +474,79 @@ fn wheel_toggles_each_kind_of_clothing() {
 
     let natives = support::NATIVES.lock().unwrap().clone();
     assert_eq!(natives, [(0x5649_5345_4D4F_5231, vec![0x6b13_b6b4_3f95_9856, 0x4C55_4349])], "her look is asked for once");
+
+    // The last tile copies what is worn into the "worn now" slot and makes it active, and touches no clothes.
+    const STORE: u64 = 0xFE3B_247C_095D_E5E5;
+    wheel.set(FOCUS, 7);
+    assert_eq!(text_of(PROMPT), "Aktualisieren");
+    let before = worn();
+    let seen = support::NATIVES.lock().unwrap().len() + 6; // the six questions it asks first
+    press_a();
+    run(300);
+    let natives = support::NATIVES.lock().unwrap()[seen..].to_vec();
+    assert_eq!(
+        natives,
+        [
+            (0xF3C8_7E2F_9F2F_F6B1, vec![]),
+            (0x0190_5CE1_0F8F_2159, vec![0xAA, 0xBB, 0xAA]),
+            (STORE, vec![0xAA, 0xAA, 0x9D26_590D]),
+            (0x8D7F_C247_5110_7432, vec![0xAA]),
+            (0xD6F4_C201_E1AF_E58E, vec![0xAA, 0x9D26_590D, 1]),
+            (0xD6F4_C201_E1AF_E58E, vec![0xAA, 0x9D26_590D, 0]),
+        ]
+    );
+    assert!(wheel.checked(7));
+    assert_eq!(worn(), before);
+    // In a mission or special outfit it changes nothing.
+    support::ACTIVE_OUTFIT.store(0xA714_BF1A, SeqCst);
+    press_a();
+    run(300);
+    assert_eq!(support::NATIVES.lock().unwrap().iter().filter(|(hash, _)| *hash == STORE).count(), 1);
+    assert!(!wheel.checked(7));
+
+    // The game builds an outfit: no default top or bottoms for Lucia and Jason, everyone else gets them.
+    let build: extern "win64" fn(u32, usize, usize, usize, usize, u32) -> u8 =
+        unsafe { std::mem::transmute(base() + 0x0277_2770) };
+    let ped: usize = peek(base() + 0x0AB5_6E38);
+    let switches = || FILLED_IN.lock().unwrap().pop().unwrap();
+    assert_eq!((build(5, ped, 1, 2, 3, 0x40), switches()), (1, [5, ped, 1, 2, 3, 0x46]));
+    assert_eq!((build(0xFFFF, ped, 1, 2, 3, 0), switches()[5]), (0, 6), "no such outfit");
+    // A skirt (here: the pants) that is stored without underwear gets none; one picked anew does.
+    let collection = |index: usize, list: &[Cloth]| {
+        let (at, pieces) = (base() + 0x078A_34D0 + 8 + index * 0x80, mem(0x80));
+        for (i, c) in list.iter().enumerate() {
+            poke(pieces + i * 8, [c.0, c.1]);
+        }
+        poke(at + 0x78, 1u16);
+        poke(at + 0x4C, list.len() as u32);
+        poke(at + 0x50, pieces);
+        0x1_0000 | index as u32
+    };
+    poke(base() + 0x078A_34D4, 16u32);
+    let (characters, slots) = (mem(0x948 * 2), mem(0x100));
+    poke(base() + 0x078A_BA10, characters);
+    poke(base() + 0x078A_BA18, 2u16);
+    poke(characters + 0x948, 0xD058_819Fu32);
+    poke(characters + 0x948 + 0x10, slots);
+    poke(characters + 0x948 + 0x18, 2u16);
+    let look = collection(7, &[HAIR, TOP, PANTS, SHOES]);
+    let underwear = |worn_now: &[Cloth], saved: &[Cloth]| {
+        poke(slots, [0x9D26_590Du32, collection(3, worn_now)]);
+        poke(slots + 0x10, [0xFD37_5F91u32, collection(4, saved)]);
+        build(look, ped, 0, 0, 0, 0);
+        switches()[5] & 8 == 0
+    };
+    assert!(underwear(&[], &[]), "picked anew");
+    assert!(underwear(&[TOP, SHOES], &[TOP, RING, PANTS]), "only in another saved outfit");
+    assert!(underwear(&[TOP, PANTS, UNDIES], &[]), "worn with underwear");
+    assert!(!underwear(&[RING, PANTS], &[]), "worn without");
+    assert!(!underwear(&[], &[NIPPLES, TOP, PANTS, SHOES]), "saved without");
+    let lucia: u64 = peek(model + 0x60);
+    poke(model + 0x60, 0xfbf1_dae4_1545_b75du64);
+    assert_eq!((build(5, ped, 1, 2, 3, 0), switches()[5]), (1, 6));
+    poke(model + 0x60, 0x22u64);
+    assert_eq!((build(5, ped, 1, 2, 3, 0), switches()), (0, [5, ped, 1, 2, 3, 0]));
+    poke(model + 0x60, lucia);
 
     // Closing after a toggle toggles nothing more, although another slot is focused.
     let dressed = worn();

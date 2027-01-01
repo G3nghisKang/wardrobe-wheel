@@ -63,13 +63,22 @@ pub(crate) fn worn(ped: usize) -> Vec<Piece> {
     out
 }
 
-/// The game has this piece's definition loaded.
-pub(crate) fn item_def_exists(item: u32) -> bool {
+fn item_def(item: u32) -> usize {
     // SAFETY: the game's item-store lookup (store 0, item), a pure lookup.
     unsafe {
         let f: extern "win64" fn(u8, u32) -> usize = std::mem::transmute(base() + RVA_ITEM_DEF);
-        f(0, item) != 0
+        f(0, item)
     }
+}
+
+/// The game has this piece's definition loaded.
+pub(crate) fn item_def_exists(item: u32) -> bool {
+    item_def(item) != 0
+}
+
+/// The clothing slot a piece belongs to, while its definition is loaded.
+pub(crate) fn slot_of(item: u32) -> Option<u32> {
+    read(item_def(item) + 0x18)
 }
 
 /// The request can succeed a moment later: the ped was busy or no request was free.

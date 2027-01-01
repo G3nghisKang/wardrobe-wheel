@@ -23,12 +23,13 @@ const RING: Cloth = (0x108, V, 0x7939_aa29);
 const BELT: Cloth = (0x10A, V, 0xa6d1_34c6);
 const DRESS: Cloth = (0x10B, V, 0xa292_6f9b);
 const JACKET: Cloth = (0x10C, V, 0xb82d_0dba);
+const MESH: Cloth = (0x10D, V, 0x3459_6ce1);
 const HAIR: Cloth = (0x109, V, 0x1234_5678);
 const NIPPLES: Cloth = (0xc4a5_0ff5, V, 0x560b_fb65);
 const GENITALS: Cloth = (0x5ba5_864b, V, 0xc8bc_4e01);
 const PUBIC: Cloth = (0x1058_a252, V, 0xa228_cc57);
 const NUDE: [Cloth; 3] = [NIPPLES, GENITALS, PUBIC];
-const ALL: &[Cloth] = &[TOP, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT, DRESS, HAIR, NIPPLES, GENITALS, PUBIC];
+const ALL: &[Cloth] = &[TOP, MESH, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT, DRESS, HAIR, NIPPLES, GENITALS, PUBIC];
 const DRESSED: &[Cloth] = &[HAIR, TOP, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT];
 /// What each wheel slot holds of `DRESSED`.
 const SLOTS: [&[Cloth]; 7] = [&[TOP], &[BRA], &[PANTS], &[UNDIES], &[SHOES, SOCKS], &[SHADES, RING, BELT], &[JACKET]];
@@ -547,6 +548,19 @@ fn wheel_toggles_each_kind_of_clothing() {
     poke(model + 0x60, 0x22u64);
     assert_eq!((build(5, ped, 1, 2, 3, 0), switches()), (0, [5, ped, 1, 2, 3, 0]));
     poke(model + 0x60, lucia);
+
+    // A mesh top and the bra it is worn over come off one at a time.
+    let dressed = worn();
+    let mesh = [without(&dressed, &[TOP]), vec![MESH]].concat();
+    for (slot, piece) in [(0, MESH), (1, BRA)] {
+        wear(&mesh);
+        wheel.set(FOCUS, slot);
+        press_a();
+        assert_eq!(worn(), without(&mesh, &[piece]));
+        press_a();
+        assert_eq!(worn(), sorted(&mesh));
+    }
+    wear(&dressed);
 
     // Closing after a toggle toggles nothing more, although another slot is focused.
     let dressed = worn();

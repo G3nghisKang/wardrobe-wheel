@@ -119,6 +119,7 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
         &[
             0xb717_4333, /* tshirts */
             0x3f50_f104, /* tanktops */
+            0x3459_6ce1, /* basetops: mesh and sports tops, some worn over a bra */
             0x1b3e_549c, /* shirts */
             0x690f_fee0, /* sweatshirts */
             0x1f46_faee, /* sweaters */
@@ -136,7 +137,7 @@ const ITEMS: &[(&str, u32, &[u32])] = &[
     (
         "Bra / Pasties",
         text::TXT_BRA,
-        &[0xa997_270c /* Bras */, 0x3459_6ce1 /* basetops */, 0xb26e_035d /* lingerie */, 0x1fa3_2872 /* Swimsuit */, 0xb448_9362 /* tapes */],
+        &[0xa997_270c /* Bras */, 0xb26e_035d /* lingerie */, 0x1fa3_2872 /* Swimsuit */, 0xb448_9362 /* tapes */],
     ),
     ("Bottoms", 0xe16f_0df6, &[0x1d4c_528a /* Pants */, 0x9173_11a8 /* Shorts */, 0xa0e3_ab7f /* Skirts */]),
     ("Underwear", text::TXT_UNDERWEAR, &[0x768b_c00a /* undies */, 0x4e34_7dc1 /* basebottoms */]),

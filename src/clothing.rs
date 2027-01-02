@@ -81,6 +81,23 @@ pub(crate) fn slot_of(item: u32) -> Option<u32> {
     read(item_def(item) + 0x18)
 }
 
+/// The garment class some pieces, or the designs they are made from, name for themselves: what fits over what goes by it.
+pub(crate) fn garment_of(item: u32) -> Option<u32> {
+    const GARMENT: u32 = 0xd4a5_bd74;
+    let mut def = item_def(item);
+    for _ in 0..8 {
+        if read::<u32>(def + 0xC)? != 0 {
+            let look = read::<usize>(def + 0x10)?;
+            let (list, count) = (read::<usize>(look + 0xA8)?, read::<u16>(look + 0xB0)? as usize);
+            if let Some(i) = (0..count).find(|i| read(list + i * 0x18) == Some(GARMENT)) {
+                return read(read(list + i * 0x18 + 0x10)?);
+            }
+        }
+        def = item_def(read(def + 4)?);
+    }
+    None
+}
+
 /// The request can succeed a moment later: the ped was busy or no request was free.
 pub(crate) fn is_transient(error: u8) -> bool {
     matches!(error, 3 | 7)

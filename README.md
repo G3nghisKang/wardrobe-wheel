@@ -4,7 +4,8 @@ A **CLOTHES** tab for the weapon wheel. Take off and put on every layer, one slo
 
 > **18+** This mod can show nudity.
 
-A [VISE](https://github.com/letilav0/VISE) plugin for the Xbox build 1.0.2.1. It adds the tab and nothing else.
+A [VISE](https://github.com/letilav0/VISE) plugin for the Xbox build 1.0.2.1. It adds the tab, and the
+plain underwear the game puts under skirts as an item of its own.
 
 ## Install
 
@@ -35,6 +36,8 @@ Open the weapon wheel and press **RB / Q** until you reach CLOTHES.
 - A look without a top or bottoms, or a skirt without the underwear it came with, stays that way when you load a save,
   save it as an outfit or put it on again. Without the mod the game adds default clothes to it.
 - **B** closes the wheel without changing anything.
+- **Basic Underwear**, which the game puts under some skirts by itself, is listed with Lucia's other underwear in the
+  wardrobe. Without the mod the item is gone, but outfits that have it should keep it.
 
 Labels are in English or German. Set `language` in `wardrobe_wheel.ini` to `auto`, `en` or `de`.
 

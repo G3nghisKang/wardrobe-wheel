@@ -24,12 +24,19 @@ const BELT: Cloth = (0x10A, V, 0xa6d1_34c6);
 const DRESS: Cloth = (0x10B, V, 0xa292_6f9b);
 const JACKET: Cloth = (0x10C, V, 0xb82d_0dba);
 const MESH: Cloth = (0x10D, V, 0x3459_6ce1);
+const TIGHTS: Cloth = (0x10E, V, 0x4e34_7dc1);
+const BIKE_SHORTS: Cloth = (0x10F, V, 0x4e34_7dc1);
 const HAIR: Cloth = (0x109, V, 0x1234_5678);
 const NIPPLES: Cloth = (0xc4a5_0ff5, V, 0x560b_fb65);
 const GENITALS: Cloth = (0x5ba5_864b, V, 0xc8bc_4e01);
 const PUBIC: Cloth = (0x1058_a252, V, 0xa228_cc57);
 const NUDE: [Cloth; 3] = [NIPPLES, GENITALS, PUBIC];
-const ALL: &[Cloth] = &[TOP, MESH, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT, DRESS, HAIR, NIPPLES, GENITALS, PUBIC];
+const ALL: &[Cloth] = &[
+    TOP, MESH, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT, DRESS, HAIR, NIPPLES, GENITALS, PUBIC, TIGHTS,
+    BIKE_SHORTS,
+];
+/// The design the tights are made from, which names their garment class.
+const TIGHTS_DESIGN: u32 = 0x20E;
 const DRESSED: &[Cloth] = &[HAIR, TOP, JACKET, BRA, PANTS, UNDIES, SHOES, SOCKS, SHADES, RING, BELT];
 /// What each wheel slot holds of `DRESSED`.
 const SLOTS: [&[Cloth]; 7] = [&[TOP], &[BRA], &[PANTS], &[UNDIES], &[SHOES, SOCKS], &[SHADES, RING, BELT], &[JACKET]];
@@ -86,10 +93,22 @@ extern "win64" fn text(_ctx: usize, hash: u32, _flag: u32) -> *const c_char {
 }
 /// Lucia's nude pieces are only defined once her own look was asked for.
 extern "win64" fn item_def(_store: u8, item: u32) -> usize {
+    if item == TIGHTS_DESIGN {
+        let (def, look, attribute, class) = (mem(0x58), mem(0xB8), mem(0x30), mem(4));
+        poke(def + 0xC, 1u32);
+        poke(def + 0x10, look);
+        poke(look + 0xA8, attribute);
+        poke(look + 0xB0, 2u16);
+        poke(attribute + 0x18, 0xd4a5_bd74u32);
+        poke(attribute + 0x28, class);
+        poke(class, 0x9356_af00u32);
+        return def;
+    }
     let asked = support::NATIVES.lock().unwrap().iter().any(|(hash, _)| *hash == 0x5649_5345_4D4F_5231);
     ALL.iter().find(|c| c.0 == item && (asked || !NUDE.contains(c))).map_or(0, |c| {
         let def = mem(0x20);
         poke(def + 0x18, c.2);
+        poke(def + 4, if *c == TIGHTS { TIGHTS_DESIGN } else { 0 });
         def
     })
 }
@@ -542,6 +561,8 @@ fn wheel_toggles_each_kind_of_clothing() {
     assert!(underwear(&[TOP, PANTS, UNDIES], &[]), "worn with underwear");
     assert!(!underwear(&[RING, PANTS], &[]), "worn without");
     assert!(!underwear(&[], &[NIPPLES, TOP, PANTS, SHOES]), "saved without");
+    assert!(!underwear(&[TIGHTS, PANTS], &[]), "tights are no underwear");
+    assert!(underwear(&[BIKE_SHORTS, PANTS], &[]), "bike shorts are");
     let lucia: u64 = peek(model + 0x60);
     poke(model + 0x60, 0xfbf1_dae4_1545_b75du64);
     assert_eq!((build(5, ped, 1, 2, 3, 0), switches()[5]), (1, 6));
@@ -684,6 +705,20 @@ fn wheel_toggles_each_kind_of_clothing() {
     assert!(worn().contains(&NIPPLES) && !worn().contains(&JACKET));
     press_a();
     assert!(worn().contains(&JACKET));
+
+    // The underwear the game puts under skirts becomes an item once the clothes lists are there: listed once per load of
+    // the lists, and Lucia's 20 seconds after she is there, once.
+    let added = |lists: usize| {
+        poke(base() + 0x0ABB_8E50, lists);
+        let seen = support::NATIVES.lock().unwrap().len();
+        (0..3000).for_each(|_| support::tick());
+        support::NATIVES.lock().unwrap()[seen..].iter().map(|(hash, args)| (*hash, args[0])).collect::<Vec<_>>()
+    };
+    let listed = [0x5649_5345_4949_4144, 0x5649_5345_494B_4954, 0x5649_5345_494E_414D, 0x5649_5345_5341_444C].map(|n| (n, 0x4110_2F7B));
+    assert_eq!(added(0), []);
+    assert_eq!(added(0x1000), [&listed[..], &[(0x5649_5345_5747_5256, 0x4110_2F7B)]].concat());
+    assert_eq!(added(0x1000), []);
+    assert_eq!(added(0x2000), listed);
 
     // Stopped by VISE: every hook only passes through.
     wardrobe_wheel::vise_plugin_shutdown(std::ptr::null());

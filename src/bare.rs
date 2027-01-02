@@ -18,6 +18,8 @@ const FILL_IN_ENTRY: &[u8] = &[
 const NO_BOTTOMS: u32 = 2;
 const NO_TOP: u32 = 4;
 const NO_UNDERWEAR: u32 = 8;
+/// The garment class of fishnet tights. The game counts the rest of the wheel's Underwear as underwear, but not these.
+const TIGHTS: u32 = 0x9356_af00;
 
 // The game's outfit collections, 0x80 bytes each, and the characters with their outfit slots (slot, collection).
 const COLLECTIONS: usize = 0x078A_34D0;
@@ -64,7 +66,7 @@ fn stored_without_underwear(character: u32, outfit: u32, item: usize) -> bool {
     !below.is_empty()
         && stored(character).iter().any(|(slot, look)| {
             below.iter().all(|piece| look.contains(piece))
-                && !look.iter().any(|piece| layer(piece) == Some(UNDERWEAR))
+                && !look.iter().any(|piece| layer(piece) == Some(UNDERWEAR) && clothing::garment_of(*piece) != Some(TIGHTS))
                 && (*slot == WORN_NOW || look.iter().all(|piece| layer(piece).is_none() || outfit.contains(piece)))
         })
 }

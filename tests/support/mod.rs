@@ -38,6 +38,9 @@ unsafe extern "C" fn invoke_native(_: *mut c_void, hash: u64, call: *mut NativeC
     if hash == 0x191B_F9A5_3177_25A0 {
         call.returns[0] = ACTIVE_OUTFIT.load(SeqCst) as u64;
     }
+    if hash == 0x5649_5345_4949_4144 {
+        call.returns[0] = 1; // VISE::_ITEM_INFO_ADD
+    }
     vise::OK
 }
 unsafe extern "C" fn register_hook(_: *mut c_void, desc: *const HookDesc, _: *mut Handle) -> Status {

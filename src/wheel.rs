@@ -417,7 +417,7 @@ fn write<T: Copy>(at: usize, v: T) {
 // ---------------------------------------------------------------------------------------------------------------
 // The player and what they wear
 
-fn player_ped() -> Option<usize> {
+pub(crate) fn player_ped() -> Option<usize> {
     read::<usize>(base() + RVA_PLAYER_PED).filter(|&p| p != 0)
 }
 
